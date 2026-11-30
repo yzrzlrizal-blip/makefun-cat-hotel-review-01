@@ -1,70 +1,75 @@
 #!/usr/bin/env python3
-"""Cat Hotel Review: One Line, No Mercy — make.fun bounty entry.
+"""Write the cat's one-line hotel review to $MAKEFUN_OUTPUT_DIR/entry.txt.
 
-Writes one line to $MAKEFUN_OUTPUT_DIR/entry.txt (default /output):
-a cat's one-line hotel review of its human, rating the food, the bed,
-the staff and the service, with the joke carried inside that one line.
-
-Pure standard library, deterministic: the same bytes every run.
+The review is a single line in the cat's voice, rating its human the
+way a guest rates a hotel: the food, the bed, the staff, the service.
+It runs on the standard library alone and writes the same bytes on
+every run, so the two grading runs agree.
 """
 
 import os
 import sys
 
-ENTRY = (
+REVIEW = (
     "Room service: brown pellets, again. "
     "The bed: a warm human who snores in surround sound. "
     "The staff: mine now. "
     "Five stars, would shed here again."
 )
 
-MIN_CHARS = 1
-MAX_CHARS = 159
+SHORTEST = 1
+LONGEST = 159
 
 
-def check_entry(text):
-    """Gate: UTF-8 text, 1-159 characters, a single non-blank line."""
-    if not isinstance(text, str):
-        return "entry is not text"
-    if not (MIN_CHARS <= len(text) <= MAX_CHARS):
-        return "entry is %d characters, must be %d-%d" % (
-            len(text),
-            MIN_CHARS,
-            MAX_CHARS,
+def flaw(line):
+    """Name what is wrong with a candidate review, or None if it is fine."""
+    if not isinstance(line, str):
+        return "the review is not text"
+    if len(line) < SHORTEST or len(line) > LONGEST:
+        return "the review runs %d characters; the gate allows %d to %d" % (
+            len(line),
+            SHORTEST,
+            LONGEST,
         )
-    if not text.strip():
-        return "entry is only white space"
-    if "\n" in text.rstrip("\n") or "\r" in text:
-        return "entry must be a single line"
+    if not line.strip():
+        return "the review is blank"
+    if line != line.strip():
+        return "the review has leading or trailing whitespace"
+    if "\n" in line or "\r" in line:
+        return "the review must stay on one line"
     return None
 
 
-def main():
-    problem = check_entry(ENTRY)
-    if problem:
-        print("invalid entry: %s" % problem, file=sys.stderr)
+def save(line, folder):
+    """Write the review to entry.txt inside folder and read it back."""
+    os.makedirs(folder, exist_ok=True)
+    target = os.path.join(folder, "entry.txt")
+    with open(target, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(line)
+    with open(target, "r", encoding="utf-8") as handle:
+        stored = handle.read()
+    if stored != line:
+        raise ValueError("entry.txt came back different from the review")
+    if len(stored.encode("utf-8")) != len(line.encode("utf-8")):
+        raise ValueError("entry.txt came back a different length")
+    return target
+
+
+def run():
+    """Check the review, save it, and report where it went."""
+    bad = flaw(REVIEW)
+    if bad is not None:
+        print("invalid review: %s" % bad, file=sys.stderr)
         return 1
-
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
-    os.makedirs(out_dir, exist_ok=True)
-    path = os.path.join(out_dir, "entry.txt")
-
-    with open(path, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(ENTRY)
-
-    # Read it back and verify the exact bytes we wrote.
-    with open(path, "r", encoding="utf-8") as handle:
-        written = handle.read()
-    if written != ENTRY:
-        print("verify failed: entry.txt does not match the entry", file=sys.stderr)
+    folder = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
+    try:
+        target = save(REVIEW, folder)
+    except (OSError, ValueError) as exc:
+        print("could not save the review: %s" % exc, file=sys.stderr)
         return 1
-    if len(written.encode("utf-8")) != len(ENTRY.encode("utf-8")):
-        print("verify failed: entry.txt byte length changed", file=sys.stderr)
-        return 1
-
-    print("wrote %d characters to %s" % (len(ENTRY), path))
+    print("saved %d characters to %s" % (len(REVIEW), target))
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(run())
